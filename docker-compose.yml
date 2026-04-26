@@ -1,0 +1,80 @@
+# ================================================================================
+# TEMPLATE — Docker Compose + SQL Server 2022
+# ================================================================================
+#
+# PRÉ-REQUISITOS:
+#   - Docker Desktop (Windows/macOS) ou Docker Engine + Compose (Linux)
+#   - Arquivo .env na mesma pasta com DB_PASSWORD definido
+#
+# USO:
+#   docker compose up -d          → sobe o container em background
+#   docker compose down           → para e remove o container
+#   docker compose down -v        → para, remove container e volume (apaga dados)
+#   docker ps                     → verifica se está rodando
+#   docker logs gym_sqlserver     → vê os logs do container
+#
+# CONEXÃO:
+#   Host:     localhost
+#   Porta:    1433
+#   Usuário:  sa
+#   Senha:    a definida no .env
+#
+# ================================================================================
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+
+    container_name: gym_sqlserver   # nome do container — ajuste para o seu projeto
+
+    ports:
+      - "1433:1433"   # host:container — altere a porta do host se 1433 já estiver em uso
+                      # ex: "1434:1433" → acesse por localhost,1434
+
+    environment:
+      ACCEPT_EULA: "Y"                        # obrigatório pela Microsoft
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD}       # lido do .env — nunca escreva a senha aqui
+      MSSQL_PID: "Developer"                  # Developer = gratuito para dev/test
+                                              # outras opções: Express, Standard, Enterprise
+
+    volumes:
+      - sqlserver_data:/var/opt/mssql         # persiste os dados entre reinicializações
+                                              # sem isso, tudo é perdido ao parar o container
+
+    restart: unless-stopped                   # reinicia automaticamente se cair,
+                                              # exceto quando você parar manualmente
+
+    healthcheck:
+      test: >
+        /opt/mssql-tools18/bin/sqlcmd
+        -S localhost -U sa -P "$$MSSQL_SA_PASSWORD"
+        -Q "SELECT 1"
+        -No -C
+      interval: 10s     # testa a cada 10 segundos
+      timeout: 5s       # falha se não responder em 5s
+      retries: 5        # marca como unhealthy após 5 falhas consecutivas
+      start_period: 30s # aguarda 30s antes de começar a testar (SQL Server demora para iniciar)
+
+    # -----------------------------------------------------------------------
+    # OPCIONAL — limites de recursos
+    # Útil para não deixar o SQL Server consumir toda a RAM da máquina.
+    # Descomente se necessário.
+    # -----------------------------------------------------------------------
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: 2g    # máximo de RAM que o container pode usar
+    #       cpus: "2"     # máximo de CPUs
+
+# ================================================================================
+# VOLUMES
+#
+# O volume nomeado "sqlserver_data" persiste os dados do banco em disco.
+# Ele é gerenciado pelo Docker — fica em /var/lib/docker/volumes/ no Linux.
+#
+# Para ver os volumes existentes:  docker volume ls
+# Para inspecionar:                docker volume inspect sqlserver_data
+# Para apagar (APAGA OS DADOS):    docker volume rm sqlserver_data
+# ================================================================================
+volumes:
+  sqlserver_data:
